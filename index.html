@@ -1,0 +1,96 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conti</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#123c46">
+<style>
+:root{--bg:#eef3f2;--card:#fff;--ink:#14282d;--mut:#5b7076;--line:#cfdcda;--sea:#123c46;--in:#1d7a55;--out:#b0413a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1b1f;--card:#172a30;--ink:#e6efee;--mut:#94aaae;--line:#2b444b;--in:#5fd09f;--out:#ff8d82;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;padding-bottom:80px}
+header{background:var(--sea);color:#fff;padding:18px 16px 22px}
+#big{font-size:2.6rem;font-weight:700;font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+header button{background:none;border:1px solid #fff6;color:#fff}
+main{padding:14px;max-width:600px;margin:auto}section{display:none}section.on{display:block}
+.card{background:var(--card);border-radius:10px;padding:12px;margin-bottom:12px}
+.item{padding:10px 0;border-bottom:1px solid var(--line)}.mut{color:var(--mut);font-size:.85rem}
+.in{color:var(--in)}.out{color:var(--out)}h2{font-size:1rem;margin:6px 0 10px}
+input,select,button{font:inherit;padding:11px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+input,select{width:100%;margin-bottom:8px}label.ck{display:flex;gap:8px;margin:4px 0 10px}label.ck input{width:auto;margin:0}
+.primary{background:var(--sea);color:#fff;border:0;width:100%;font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;padding:16px 4px}nav button.on{font-weight:700;box-shadow:inset 0 3px var(--in)}
+</style></head><body>
+<header><div class="row"><button id="prev" aria-label="Mese precedente">‹</button><strong id="mese"></strong><button id="next" aria-label="Mese successivo">›</button></div>
+<p style="margin:14px 0 0">Disponibile del mese</p><div id="big"></div><div id="sub"></div></header>
+<main>
+<section id="home" class="on"><div class="card" id="cats"></div></section>
+<section id="add"><form class="card" id="f">
+<select id="tipo"><option value="out">Uscita</option><option value="in">Entrata</option></select>
+<input id="imp" inputmode="decimal" placeholder="Importo in €" required>
+<select id="cat"></select><input id="data" type="date" required><input id="nota" placeholder="Nota (facoltativa)">
+<label class="ck" id="taxL"><input type="checkbox" id="tax">Accantona le tasse su questo incasso</label>
+<label class="ck" id="ricL"><input type="checkbox" id="ric">Si ripete ogni mese in questo giorno</label>
+<button class="primary">Salva</button></form></section>
+<section id="list"><div class="card" id="movs"></div></section>
+<section id="set">
+<div class="card"><h2>Spese ed entrate ricorrenti</h2><div id="rics"></div></div>
+<div class="card"><h2>Accantonamento tasse (% sull’incassato)</h2><input id="perc" type="number" min="0" max="100"></div>
+<div class="card"><h2>Backup</h2><p class="mut" id="last"></p><button class="primary" id="exp">Salva backup</button>
+<p>Ripristina da un file:</p><input type="file" id="imf" accept=".json"></div></section>
+</main>
+<nav><button data-s="home" class="on">Home</button><button data-s="add">Aggiungi</button><button data-s="list">Movimenti</button><button data-s="set">Altro</button></nav>
+<script>
+const OUT=['Casa/affitto','Bollette','Spesa alimentare','Bar e ristoranti','Auto e carburante','Trasporti','Assicurazioni','Telefono e internet','Abbonamenti e software','Musica e attrezzatura','Scuola','Salute','Abbigliamento','Svago e viaggi','Regali','Tasse e contributi','Imprevisti','Altro'];
+const IN=['Lavoro','Royalties musicali','Vendite','Rimborsi','Altro'];
+const $=id=>document.getElementById(id),KEY='conti-v1';
+let db={v:1,perc:40,mov:[],ric:[],backup:null};
+try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){alert('Dati non leggibili: non salvare, ripristina un backup.')}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Salvataggio fallito: fai subito un backup.')}};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const eur=n=>n.toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const addM=(m,n)=>{const [y,x]=m.split('-');return iso(new Date(+y,+x-1+n,1)).slice(0,7)};
+let month=iso(new Date()).slice(0,7),edit=null;
+function recurring(){const today=iso(new Date());let n=0;
+for(const r of db.ric)for(;;){const m=addM(r.last,1),[y,x]=m.split('-'),d=Math.min(r.day,new Date(+y,+x,0).getDate()),date=m+'-'+String(d).padStart(2,'0');
+if(date>today)break;db.mov.push({id:uid(),tipo:r.tipo,imp:r.imp,cat:r.cat,nota:r.nota,tax:r.tax,data:date});r.last=m;n++}
+if(n)save()}
+function totals(m){const t={in:0,out:0,tax:0,c:{}};
+for(const x of db.mov)if(x.data.startsWith(m)){t[x.tipo]+=x.imp;if(x.tipo=='in'&&x.tax)t.tax+=x.imp*db.perc/100;if(x.tipo=='out'&&x.cat!='Tasse e contributi')t.c[x.cat]=(t.c[x.cat]||0)+x.imp;if(x.tipo=='out'&&x.cat=='Tasse e contributi'){t.paid=(t.paid||0)+x.imp}}
+t.net=t.in-t.out+(t.paid||0)-t.tax;return t}
+function render(){const t=totals(month),p=totals(addM(month,-1)),y=totals(addM(month,-12));
+$('mese').textContent=new Date(month+'-15').toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+$('big').textContent=eur(t.net);
+$('sub').textContent=`Entrate ${eur(t.in)}, uscite ${eur(t.out)}, tasse da accantonare ${eur(t.tax)}`;
+const prevs=[1,2,3].map(i=>totals(addM(month,-i))).filter(q=>q.in||q.out);
+let alerts='';for(const [c,v] of Object.entries(t.c)){if(!prevs.length)break;const avg=prevs.reduce((s,q)=>s+(q.c[c]||0),0)/prevs.length;
+if(avg&&v>avg*1.1)alerts+=`<div class="item out">${c}: ${eur(v-avg)} sopra la media (${eur(avg)})</div>`}
+const cmp=(l,q)=>`<div class="item row"><span>${l}</span><span>${q.in||q.out?'uscite '+(t.out>=q.out?'+':'')+eur(t.out-q.out):'nessun dato'}</span></div>`;
+const cs=Object.entries(t.c).sort((a,b)=>b[1]-a[1]);
+$('cats').innerHTML=alerts+cmp('Rispetto al mese prima',p)+cmp('Rispetto a un anno prima',y)+'<h2 style="margin-top:16px">Dove vanno i soldi</h2>'+(cs.map(([c,v])=>`<div class="item row"><span>${c}</span><span>${eur(v)}</span></div>`).join('')||'<p class="mut">Nessuna spesa in questo mese. Tocca Aggiungi per inserire la prima.</p>');
+$('movs').innerHTML=db.mov.filter(x=>x.data.startsWith(month)).sort((a,b)=>b.data.localeCompare(a.data)).map(x=>`<div class="item row"><div data-e="${esc(x.id)}" style="flex:1">${esc(x.cat)}<div class="mut">${x.data.split('-').reverse().join('/')} ${esc(x.nota)}</div></div><span class="${x.tipo}">${x.tipo=='in'?'+':'−'}${eur(x.imp)}</span><button data-d="${esc(x.id)}" aria-label="Elimina">✕</button></div>`).join('')||'<p class="mut">Nessun movimento in questo mese.</p>';
+$('rics').innerHTML=db.ric.map(r=>`<div class="item row"><span>${esc(r.cat)}, giorno ${+r.day}<div class="mut">${eur(r.imp)} ${esc(r.nota)}</div></span><button data-r="${esc(r.id)}">Ferma</button></div>`).join('')||'<p class="mut">Nessuna. Spunta “Si ripete ogni mese” quando aggiungi un movimento.</p>';
+$('perc').value=db.perc;$('last').textContent=db.backup?'Ultimo backup: '+db.backup:'Non hai ancora fatto un backup.'}
+function cats(){const inc=$('tipo').value=='in';$('cat').innerHTML=(inc?IN:OUT).map(c=>`<option>${c}</option>`).join('');$('taxL').hidden=!inc;$('taxL').style.display=inc?'':'none';$('tax').checked=inc}
+function reset(){edit=null;$('f').reset();cats();$('data').value=iso(new Date());$('ricL').style.display=''}
+function show(s){document.querySelectorAll('section').forEach(e=>e.classList.toggle('on',e.id==s));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s==s))}
+$('tipo').onchange=cats;$('cat').onchange=()=>{if($('tipo').value=='in')$('tax').checked=$('cat').value=='Lavoro'};
+$('f').onsubmit=e=>{e.preventDefault();let s=$('imp').value.replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+const imp=Math.round(+s*100)/100;if(!(imp>0))return alert('Scrivi un importo valido, per esempio 12,50');
+const x={id:edit||uid(),tipo:$('tipo').value,imp,cat:$('cat').value,data:$('data').value,nota:$('nota').value,tax:$('tipo').value=='in'&&$('tax').checked};
+if(edit)db.mov=db.mov.map(m=>m.id==edit?x:m);else{db.mov.push(x);if($('ric').checked)db.ric.push({...x,id:uid(),day:+x.data.slice(8),last:x.data.slice(0,7)})}
+month=x.data.slice(0,7);save();recurring();reset();render();show('list')};
+document.onclick=e=>{const d=e.target.closest('[data-s],[data-d],[data-e],[data-r]');if(!d)return;const k=d.dataset;
+if(k.s){reset();show(k.s)}
+if(k.d&&confirm('Eliminare questo movimento?')){db.mov=db.mov.filter(m=>m.id!=k.d);save();render()}
+if(k.r&&confirm('Fermare la ripetizione? I movimenti già inseriti restano.')){db.ric=db.ric.filter(r=>r.id!=k.r);save();render()}
+if(k.e){const x=db.mov.find(m=>m.id==k.e);reset();edit=x.id;$('tipo').value=x.tipo;cats();for(const [a,b] of [['imp',String(x.imp).replace('.',',')],['cat',x.cat],['data',x.data],['nota',x.nota]])$(a).value=b;$('tax').checked=x.tax;$('ricL').style.display='none';show('add')}};
+$('prev').onclick=()=>{month=addM(month,-1);render()};$('next').onclick=()=>{month=addM(month,1);render()};
+$('perc').onchange=()=>{db.perc=Math.min(100,Math.max(0,+$('perc').value||0));save();render()};
+$('exp').onclick=()=>{db.backup=iso(new Date());save();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='conti-backup-'+db.backup+'.json';a.click();render()};
+$('imf').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n.mov)||!Array.isArray(n.ric))throw 0;
+if(confirm(`Sostituire i dati attuali con il backup (${n.mov.length} movimenti)?`)){db=n;save();recurring();render()}}catch(x){alert('Questo file non è un backup di Conti.')}e.target.value=''};
+recurring();reset();render();
+navigator.storage?.persist?.();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
