@@ -18,11 +18,23 @@ input,select{width:100%;margin-bottom:8px}label.ck{display:flex;gap:8px;margin:4
 .primary{background:var(--sea);color:#fff;border:0;width:100%;font-weight:600}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
 nav button{flex:1;border:0;border-radius:0;padding:16px 4px}nav button.on{font-weight:700;box-shadow:inset 0 3px var(--in)}
+progress{width:100%;height:18px;accent-color:var(--in)}.row input,.row select{margin:0}.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.acts button{padding:7px 10px}
+nav button{font-size:.8rem;padding-left:0;padding-right:0}#pie{width:190px;height:190px;border-radius:50%;margin:0 auto 12px}.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}.bars{display:flex;gap:4px;height:130px;align-items:flex-end}.bars>div{flex:1;text-align:center;font-size:.65rem}.bars span{display:flex;gap:1px;height:110px;align-items:flex-end}.bars i{flex:1}table{width:100%;border-collapse:collapse;font-size:.8rem}td,th{text-align:right;padding:6px 2px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
 </style></head><body>
 <header><div class="row"><button id="prev" aria-label="Mese precedente">‹</button><strong id="mese"></strong><button id="next" aria-label="Mese successivo">›</button></div>
 <p style="margin:14px 0 0">Disponibile del mese</p><div id="big"></div><div id="sub"></div></header>
 <main>
 <section id="home" class="on"><div class="card" id="cats"></div></section>
+<section id="ore">
+<div class="card"><h2>Obiettivo del mese (€)</h2><input id="goal" type="number" min="0" inputmode="numeric"><progress id="bar" max="100" value="0" aria-label="Avanzamento"></progress><div id="stat"></div></div>
+<form class="card" id="fo"><h2>Segna ore</h2><select id="ocli" required></select><input id="oh" inputmode="decimal" placeholder="Ore (es. 2,5)" required><input id="od" type="date" required><button class="primary">Aggiungi ore</button></form>
+<div class="card" id="olist"></div>
+<form class="card" id="fc"><h2>Clienti</h2><div id="clis"></div><input id="cn" placeholder="Nome cliente" required><input id="ct" inputmode="decimal" placeholder="Tariffa oraria €" required><button class="primary">Salva cliente</button><p class="mut">Per cambiare una tariffa, riscrivi lo stesso nome.</p></form></section>
+<section id="an">
+<div class="card"><h2>Spese per categoria</h2><div id="pie" role="img" aria-label="Grafico a torta delle spese"></div><div id="leg"></div></div>
+<div class="card"><h2>Ultimi 12 mesi</h2><div class="bars" id="trend"></div><p class="mut">Verde entrate, rosso uscite.</p></div>
+<div class="card"><h2>Confronti</h2><table id="tab"></table></div>
+<div class="card"><h2>Anno e tasse</h2><div id="anno"></div><p class="mut">Soglia forfettario €</p><input id="lim" type="number" min="0"></div></section>
 <section id="add"><form class="card" id="f">
 <select id="tipo"><option value="out">Uscita</option><option value="in">Entrata</option></select>
 <input id="imp" inputmode="decimal" placeholder="Importo in €" required>
@@ -37,13 +49,14 @@ nav button{flex:1;border:0;border-radius:0;padding:16px 4px}nav button.on{font-w
 <div class="card"><h2>Backup</h2><p class="mut" id="last"></p><button class="primary" id="exp">Salva backup</button>
 <p>Ripristina da un file:</p><input type="file" id="imf" accept=".json"></div></section>
 </main>
-<nav><button data-s="home" class="on">Home</button><button data-s="add">Aggiungi</button><button data-s="list">Movimenti</button><button data-s="set">Altro</button></nav>
+<nav><button data-s="home" class="on">Home</button><button data-s="ore">Ore</button><button data-s="add">Aggiungi</button><button data-s="an">Analisi</button><button data-s="list">Movimenti</button><button data-s="set">Altro</button></nav>
 <script>
 const OUT=['Casa/affitto','Bollette','Spesa alimentare','Bar e ristoranti','Auto e carburante','Trasporti','Assicurazioni','Telefono e internet','Abbonamenti e software','Musica e attrezzatura','Scuola','Salute','Abbigliamento','Svago e viaggi','Regali','Tasse e contributi','Imprevisti','Altro'];
 const IN=['Lavoro','Royalties musicali','Vendite','Rimborsi','Altro'];
 const $=id=>document.getElementById(id),KEY='conti-v1';
 let db={v:1,perc:40,mov:[],ric:[],backup:null};
 try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){alert('Dati non leggibili: non salvare, ripristina un backup.')}
+const norm=()=>{db.cli||=[];db.ore||=[];db.goal||=0;db.lim||=85000};norm();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Salvataggio fallito: fai subito un backup.')}};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -58,7 +71,35 @@ if(n)save()}
 function totals(m){const t={in:0,out:0,tax:0,c:{}};
 for(const x of db.mov)if(x.data.startsWith(m)){t[x.tipo]+=x.imp;if(x.tipo=='in'&&x.tax)t.tax+=x.imp*db.perc/100;if(x.tipo=='out'&&x.cat!='Tasse e contributi')t.c[x.cat]=(t.c[x.cat]||0)+x.imp;if(x.tipo=='out'&&x.cat=='Tasse e contributi'){t.paid=(t.paid||0)+x.imp}}
 t.net=t.in-t.out+(t.paid||0)-t.tax;return t}
-function render(){const t=totals(month),p=totals(addM(month,-1)),y=totals(addM(month,-12));
+const num=v=>{let s=v.replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return Math.round(+s*100)/100};
+const val=o=>Math.round(o.h*o.tar*100)/100,sum=(a,f)=>a.reduce((t,o)=>t+f(o),0),nome=id=>db.cli.find(c=>c.id==id)?.nome||'Cliente rimosso';
+const STATI=['da fatturare','fatturato','incassato'];
+function renderOre(){const a=db.ore.filter(o=>o.data.startsWith(month)),tot=sum(a,val),h=sum(a,o=>o.h),g=db.goal,left=Math.max(0,g-tot);
+$('goal').value=g||'';$('bar').value=g?Math.min(100,tot/g*100):0;
+const now=iso(new Date()),cur=now.slice(0,7);let days=0;
+if(month>=cur){const [y,m]=month.split('-');for(let d=new Date(+y,m-1,1);iso(d).startsWith(month);d.setDate(d.getDate()+1))if(d.getDay()%6&&iso(d)>=now)days++}
+const rate=h?tot/h:sum(db.cli,c=>c.tar)/(db.cli.length||1);
+$('stat').innerHTML=`<p><strong>${eur(tot)}</strong> in ${h.toLocaleString('it-IT')} ore</p>`+(!g?'<p class="mut">Scrivi l’obiettivo per vedere quanto manca.</p>':!left?'<p class="in">Obiettivo raggiunto.</p>':`<p>Mancano ${eur(left)}${rate?`, circa ${Math.ceil(left/rate)} ore`:''}.</p>`+(days&&rate?`<p class="mut">${(left/rate/days).toLocaleString('it-IT',{maximumFractionDigits:1})} ore al giorno per ${days} giorni feriali (festivi non esclusi).</p>`:''));
+const sel=$('ocli').value;$('ocli').innerHTML=db.cli.map(c=>`<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')||'<option value="">Prima aggiungi un cliente qui sotto</option>';if(db.cli.some(c=>c.id==sel))$('ocli').value=sel;
+$('clis').innerHTML=db.cli.map(c=>`<div class="item row"><span>${esc(c.nome)}<div class="mut">${eur(c.tar)}/ora</div></span><button type="button" data-xc="${esc(c.id)}" aria-label="Elimina">✕</button></div>`).join('');
+$('olist').innerHTML='<h2>Lavori del mese</h2>'+([...new Set(a.map(o=>o.cli))].map(c=>{const q=a.filter(o=>o.cli==c);return `<div class="item"><div class="row"><strong>${esc(nome(c))}</strong><span>${eur(sum(q,val))}</span></div>`+q.sort((x,y)=>y.data.localeCompare(x.data)).map(o=>`<div class="row mut"><span>${o.data.slice(8)}/${o.data.slice(5,7)}: ${o.h.toLocaleString('it-IT')} h, ${STATI[o.stato]}</span>${o.stato<2?`<button data-xo="${esc(o.id)}" aria-label="Elimina">✕</button>`:''}</div>`).join('')+`<div class="acts">${q.some(o=>!o.stato)?`<button data-fat="${esc(c)}">Segna fatturato</button>`:''}${q.some(o=>o.stato<2)?`<button data-inc="${esc(c)}">Segna incassato</button>`:''}</div></div>`}).join('')||'<p class="mut">Nessuna ora in questo mese.</p>')}
+const COL=['#2a7fb8','#e0803a','#3a9d6e','#c94f6d','#8a6fc4','#c9a227','#4bb3b0','#8c8c8c'];
+function renderAn(){const t=totals(month),p=totals(addM(month,-1)),y=totals(addM(month,-12));
+let cs=Object.entries(t.c).sort((a,b)=>b[1]-a[1]);const tot=cs.reduce((a,c)=>a+c[1],0);
+if(cs.length>8)cs=[...cs.slice(0,7),['Resto',cs.slice(7).reduce((a,c)=>a+c[1],0)]];
+let a=0;$('pie').style.display=tot?'':'none';
+$('pie').style.background=`conic-gradient(${cs.map((c,i)=>`${COL[i]} ${a}% ${a+=c[1]/tot*100}%`).join()})`;
+$('leg').innerHTML=cs.map((c,i)=>`<div class="item row"><span><b class="dot" style="background:${COL[i]}"></b>${c[0]}</span><span>${eur(c[1])} (${Math.round(c[1]/tot*100)}%)</span></div>`).join('')||'<p class="mut">Nessuna spesa in questo mese.</p>';
+const ms=Array.from({length:12},(_,i)=>addM(month,i-11)),q=ms.map(totals),max=Math.max(1,...q.flatMap(x=>[x.in,x.out]));
+$('trend').innerHTML=ms.map((m,i)=>`<div title="Entrate ${eur(q[i].in)}, uscite ${eur(q[i].out)}"><span><i style="height:${q[i].in/max*100}%;background:var(--in)"></i><i style="height:${q[i].out/max*100}%;background:var(--out)"></i></span>${m.slice(5)}</div>`).join('');
+const has=x=>x.in||x.out,n=(x,v)=>has(x)?Math.round(v).toLocaleString('it-IT'):'–';
+const row=(l,f)=>`<tr><td>${l}</td><td>${n(t,f(t))||0}</td><td>${n(p,f(p))}</td><td>${n(y,f(y))}</td></tr>`;
+const names=[...new Set([t,p,y].flatMap(x=>Object.keys(x.c)))].sort((a,b)=>(t.c[b]||0)-(t.c[a]||0));
+$('tab').innerHTML='<tr><th>€</th><th>Questo mese</th><th>Mese prima</th><th>Anno prima</th></tr>'+row('Entrate',x=>x.in)+row('Uscite',x=>x.out)+row('Disponibile',x=>x.net)+names.map(c=>row(c,x=>x.c[c]||0)).join('');
+const yr=month.slice(0,4),mv=db.mov.filter(x=>x.data.startsWith(yr)),tax=mv.filter(x=>x.tipo=='in'&&x.tax).reduce((a,x)=>a+x.imp,0),paid=mv.filter(x=>x.tipo=='out'&&x.cat=='Tasse e contributi').reduce((a,x)=>a+x.imp,0);
+$('lim').value=db.lim;
+$('anno').innerHTML=`<p>${yr}: incassi soggetti ad accantonamento <strong>${eur(tax)}</strong></p><progress max="${db.lim}" value="${tax}" aria-label="Soglia forfettario"></progress><p class="mut">${tax>db.lim?'Soglia superata di '+eur(tax-db.lim):'Restano '+eur(db.lim-tax)}</p><div class="item row"><span>Da accantonare sugli incassi</span><span>${eur(tax*db.perc/100)}</span></div><div class="item row"><span>Tasse già pagate nell’anno</span><span>${eur(paid)}</span></div>`}
+function render(){renderOre();renderAn();const t=totals(month),p=totals(addM(month,-1)),y=totals(addM(month,-12));
 $('mese').textContent=new Date(month+'-15').toLocaleDateString('it-IT',{month:'long',year:'numeric'});
 $('big').textContent=eur(t.net);
 $('sub').textContent=`Entrate ${eur(t.in)}, uscite ${eur(t.out)}, tasse da accantonare ${eur(t.tax)}`;
@@ -72,7 +113,7 @@ $('movs').innerHTML=db.mov.filter(x=>x.data.startsWith(month)).sort((a,b)=>b.dat
 $('rics').innerHTML=db.ric.map(r=>`<div class="item row"><span>${esc(r.cat)}, giorno ${+r.day}<div class="mut">${eur(r.imp)} ${esc(r.nota)}</div></span><button data-r="${esc(r.id)}">Ferma</button></div>`).join('')||'<p class="mut">Nessuna. Spunta “Si ripete ogni mese” quando aggiungi un movimento.</p>';
 $('perc').value=db.perc;$('last').textContent=db.backup?'Ultimo backup: '+db.backup:'Non hai ancora fatto un backup.'}
 function cats(){const inc=$('tipo').value=='in';$('cat').innerHTML=(inc?IN:OUT).map(c=>`<option>${c}</option>`).join('');$('taxL').hidden=!inc;$('taxL').style.display=inc?'':'none';$('tax').checked=inc}
-function reset(){edit=null;$('f').reset();cats();$('data').value=iso(new Date());$('ricL').style.display=''}
+function reset(){edit=null;$('f').reset();cats();$('data').value=iso(new Date());$('od').value||=iso(new Date());$('ricL').style.display=''}
 function show(s){document.querySelectorAll('section').forEach(e=>e.classList.toggle('on',e.id==s));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s==s))}
 $('tipo').onchange=cats;$('cat').onchange=()=>{if($('tipo').value=='in')$('tax').checked=$('cat').value=='Lavoro'};
 $('f').onsubmit=e=>{e.preventDefault();let s=$('imp').value.replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
@@ -80,16 +121,27 @@ const imp=Math.round(+s*100)/100;if(!(imp>0))return alert('Scrivi un importo val
 const x={id:edit||uid(),tipo:$('tipo').value,imp,cat:$('cat').value,data:$('data').value,nota:$('nota').value,tax:$('tipo').value=='in'&&$('tax').checked};
 if(edit)db.mov=db.mov.map(m=>m.id==edit?x:m);else{db.mov.push(x);if($('ric').checked)db.ric.push({...x,id:uid(),day:+x.data.slice(8),last:x.data.slice(0,7)})}
 month=x.data.slice(0,7);save();recurring();reset();render();show('list')};
-document.onclick=e=>{const d=e.target.closest('[data-s],[data-d],[data-e],[data-r]');if(!d)return;const k=d.dataset;
+document.onclick=e=>{const d=e.target.closest('[data-xc],[data-xo],[data-fat],[data-inc],[data-s],[data-d],[data-e],[data-r]');if(!d)return;const k=d.dataset;
 if(k.s){reset();show(k.s)}
-if(k.d&&confirm('Eliminare questo movimento?')){db.mov=db.mov.filter(m=>m.id!=k.d);save();render()}
+if(k.xc&&confirm('Eliminare questo cliente? Le ore già segnate restano.')){db.cli=db.cli.filter(c=>c.id!=k.xc);save();render()}
+if(k.xo&&confirm('Eliminare queste ore?')){db.ore=db.ore.filter(o=>o.id!=k.xo);save();render()}
+if(k.fat){db.ore.forEach(o=>{if(o.cli==k.fat&&o.data.startsWith(month)&&!o.stato)o.stato=1});save();render()}
+if(k.inc){const q=db.ore.filter(o=>o.cli==k.inc&&o.data.startsWith(month)&&o.stato<2),t=Math.round(sum(q,val)*100)/100;
+if(q.length&&confirm(`Incassati oggi ${eur(t)}? Verrà creata l’entrata con l’accantonamento.`)){const id=uid();db.mov.push({id,tipo:'in',imp:t,cat:'Lavoro',data:iso(new Date()),nota:nome(k.inc),tax:true});q.forEach(o=>{o.stato=2;o.mov=id});save();render()}}
+if(k.d&&confirm('Eliminare questo movimento?')){db.mov=db.mov.filter(m=>m.id!=k.d);db.ore.forEach(o=>{if(o.mov==k.d){o.stato=1;delete o.mov}});save();render()}
 if(k.r&&confirm('Fermare la ripetizione? I movimenti già inseriti restano.')){db.ric=db.ric.filter(r=>r.id!=k.r);save();render()}
 if(k.e){const x=db.mov.find(m=>m.id==k.e);reset();edit=x.id;$('tipo').value=x.tipo;cats();for(const [a,b] of [['imp',String(x.imp).replace('.',',')],['cat',x.cat],['data',x.data],['nota',x.nota]])$(a).value=b;$('tax').checked=x.tax;$('ricL').style.display='none';show('add')}};
+$('lim').onchange=()=>{db.lim=Math.max(0,+$('lim').value||0)||85000;save();render()};
+$('goal').onchange=()=>{db.goal=Math.max(0,+$('goal').value||0);save();render()};
+$('fc').onsubmit=e=>{e.preventDefault();const n=$('cn').value.trim(),t=num($('ct').value);if(!n||!(t>0))return alert('Scrivi nome e tariffa validi.');
+const c=db.cli.find(c=>c.nome.toLowerCase()==n.toLowerCase());if(c)c.tar=t;else db.cli.push({id:uid(),nome:n,tar:t});save();$('fc').reset();render()};
+$('fo').onsubmit=e=>{e.preventDefault();const c=db.cli.find(c=>c.id==$('ocli').value),h=num($('oh').value);if(!c)return alert('Prima aggiungi un cliente.');if(!(h>0&&h<=24))return alert('Scrivi le ore, da 0 a 24.');
+db.ore.push({id:uid(),cli:c.id,data:$('od').value,h,tar:c.tar,stato:0});month=$('od').value.slice(0,7);$('oh').value='';save();render()};
 $('prev').onclick=()=>{month=addM(month,-1);render()};$('next').onclick=()=>{month=addM(month,1);render()};
 $('perc').onchange=()=>{db.perc=Math.min(100,Math.max(0,+$('perc').value||0));save();render()};
 $('exp').onclick=()=>{db.backup=iso(new Date());save();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='conti-backup-'+db.backup+'.json';a.click();render()};
 $('imf').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n.mov)||!Array.isArray(n.ric))throw 0;
-if(confirm(`Sostituire i dati attuali con il backup (${n.mov.length} movimenti)?`)){db=n;save();recurring();render()}}catch(x){alert('Questo file non è un backup di Conti.')}e.target.value=''};
+if(confirm(`Sostituire i dati attuali con il backup (${n.mov.length} movimenti)?`)){db=n;norm();save();recurring();render()}}catch(x){alert('Questo file non è un backup di Conti.')}e.target.value=''};
 recurring();reset();render();
 navigator.storage?.persist?.();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
